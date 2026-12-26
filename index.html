@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VGE Payment Hub</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1116" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VGE Hub">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: tabs (Overview, Payments). Overview = summary tiles, trend beside stream split, universities, all-student ledger.
+   Clicking a student opens a detail view: expected vs received vs pending per stream, plus dated payment history.
+   Stream colours follow the fixed categorical order: Remittance, Education Loan, Forex, University. */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --ink: #0f1720; --ink2: #4a5563; --muted: #667080;
+  --line: #e3e7ed; --grid: #e8ebf0; --axis: #c5ccd6; --hover: rgba(15,23,32,.05);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --good: #0a6b0a; --warn: #8a5300; --btn: #0f1720; --btnfg: #ffffff; --field: #f8f9fb;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1116; --surface: #171c23; --ink: #eef1f5; --ink2: #b8c0cb; --muted: #8d96a3;
+    --line: #262d37; --grid: #232a33; --axis: #3a434f; --hover: rgba(255,255,255,.06);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --good: #4cc34c; --warn: #f0b04a; --btn: #eef1f5; --btnfg: #0f1720; --field: #1d242c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1116; --surface: #171c23; --ink: #eef1f5; --ink2: #b8c0cb; --muted: #8d96a3;
+  --line: #262d37; --grid: #232a33; --axis: #3a434f; --hover: rgba(255,255,255,.06);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --good: #4cc34c; --warn: #f0b04a; --btn: #eef1f5; --btnfg: #0f1720; --field: #1d242c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.45;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.view { display: flex; flex-direction: column; gap: 16px; }
+.view[hidden] { display: none; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.brand h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.brand p { margin: 2px 0 0; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls[hidden], #periodWrap[hidden] { display: none; }
+#periodWrap { display: flex; gap: 8px; align-items: center; }
+.field-lbl { color: var(--muted); font-size: 12px; }
+select, input[type=text], input[type=number], input[type=date], input[type=search] {
+  background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 36px; min-width: 0;
+}
+.btn { background: var(--btn); color: var(--btnfg); border: 0; border-radius: 8px; padding: 8px 14px; min-height: 36px; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.btn:hover { opacity: .88; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tab { all: unset; cursor: pointer; padding: 10px 14px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; border-radius: 4px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.card h2 { font-size: 13px; font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: .06em; }
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; margin-bottom: 12px; }
+.card-head .sub { color: var(--muted); font-size: 12px; }
+
+.notice { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--axis); color: var(--ink2); }
+.notice[hidden] { display: none; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tile { padding: 14px 16px; }
+.tile .lbl { color: var(--muted); font-size: 12px; font-weight: 500; }
+.tile .val { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tile .foot { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.tile.primary .val { font-size: 30px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 12px; }
+#chartBox { position: relative; }
+#chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.14); min-width: 170px; }
+.tip[hidden] { display: none; }
+.tip b { display: block; margin-bottom: 4px; font-size: 12px; }
+.tip .tr { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+.tip .tr.total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; font-weight: 600; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; flex: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--ink2); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; }
+
+.streams { display: flex; flex-direction: column; gap: 14px; }
+.stream .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.stream .nm { display: inline-flex; align-items: center; font-weight: 500; }
+.stream .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.meter { height: 8px; background: var(--grid); border-radius: 4px; margin-top: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 4px; }
+.stream .pct { color: var(--muted); font-size: 12px; margin-top: 3px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+.unis { display: flex; flex-direction: column; gap: 10px; }
+.uni { display: grid; grid-template-columns: minmax(150px, 260px) minmax(0, 1fr) 92px; gap: 6px 14px; align-items: center; }
+.uni .u { min-width: 0; }
+.uni .u b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.uni .u small { color: var(--muted); }
+.uni .bar { display: flex; gap: 2px; height: 14px; }
+.uni .bar i { display: block; height: 100%; min-width: 2px; border-radius: 3px; }
+.uni .t { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.toolbar .left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar input[type=search] { width: 260px; max-width: 100%; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-variant-numeric: tabular-nums; }
+table.wide { min-width: 1120px; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+th { font-size: 12px; font-weight: 600; color: var(--ink2); background: var(--field); }
+th button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+th button:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+th .arrow { font-size: 10px; color: var(--muted); }
+th.num, td.num { text-align: right; }
+th.num button { flex-direction: row-reverse; }
+tbody tr:hover { background: var(--hover); }
+td small { display: block; color: var(--muted); font-size: 12px; }
+td.wrapcell { white-space: normal; min-width: 160px; max-width: 320px; }
+tfoot td { font-weight: 700; border-bottom: 0; background: var(--field); }
+a.slink { color: var(--ink); text-decoration: none; font-weight: 600; border-bottom: 1px dotted var(--muted); cursor: pointer; }
+a.slink:hover { border-bottom-style: solid; }
+a.slink:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; border-radius: 2px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.pill.paid { color: var(--good); }
+.pill.partial { color: var(--warn); }
+.pill.none { color: var(--muted); }
+.rm { all: unset; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+.rm:hover { background: var(--hover); color: var(--ink); }
+.rm:focus-visible { outline: 2px solid var(--s1); }
+.empty { padding: 28px 12px; text-align: center; color: var(--muted); white-space: normal; }
+.cellsub { color: var(--muted); }
+
+.back { all: unset; cursor: pointer; color: var(--ink2); display: inline-flex; align-items: center; gap: 6px; font-weight: 500; align-self: flex-start; padding: 4px 0; }
+.back:hover { color: var(--ink); }
+.back:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; border-radius: 4px; }
+.sd-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.sd-title { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.sd-meta { color: var(--muted); margin-top: 2px; }
+.progress { min-width: 110px; }
+.progress .meter { margin-top: 0; }
+.progress small { margin-top: 3px; }
+
+.panel[hidden] { display: none; }
+.formgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.formgrid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.formgrid label input, .formgrid label select { width: 100%; color: var(--ink); font-size: 14px; background: var(--surface); }
+.formgrid .wide { grid-column: span 2; }
+.formgrid .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.msg { color: var(--warn); font-size: 12px; }
+.msg.ok { color: var(--good); }
+.danger-zone { margin-top: 4px; display: flex; justify-content: flex-end; }
+
+[hidden] { display: none !important; }
+body { margin: 0; }
+.modechip { display: inline-block; vertical-align: middle; margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--axis); color: var(--ink2); }
+.modechip.off { color: var(--warn); border-color: currentColor; }
+.lead { margin: 0 0 12px; color: var(--ink2); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.syncstat { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; }
+.syncstat .lbl { color: var(--muted); font-size: 12px; }
+.syncstat .v { font-weight: 600; }
+.split2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.codebox { width: 100%; margin-top: 10px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); }
+.preview { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.preview p { margin: 0 0 6px; }
+.preview ul { margin: 6px 0 10px; padding-left: 18px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--ink2); }
+.cvchecks { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 8px 0 14px; }
+.cvchecks label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 36px; }
+.cvchecks input { width: 20px; height: 20px; }
+.pinrow { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); max-width: 220px; }
+.pinrow input { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 36px; font-size: 14px; color: var(--ink); }
+.cvbanner { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 10px; border: 2px solid var(--warn); background: var(--surface); }
+.cvbanner input { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 36px; width: 100px; color: var(--ink); }
+@media (max-width: 960px) {
+  .split2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 960px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .formgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .uni { grid-template-columns: minmax(0, 1fr) auto; }
+  .uni .bar { grid-column: 1 / -1; order: 3; }
+  .tile .val { font-size: 22px; }
+  .tile.primary .val { font-size: 24px; }
+  .sd-title { font-size: 20px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter i, .uni .bar i { transition: width .25s ease; }
+}
+</style>
+</head><body>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>VGE Payment Hub <span class="modechip" id="modeChip" hidden></span></h1>
+      <p>Versatile Global Education · commission tracker</p>
+    </div>
+    <div class="controls">
+      <div id="periodWrap">
+        <label class="field-lbl" for="period">Received in</label>
+        <select id="period" aria-label="Period"><option value="all">All time</option></select>
+      </div>
+      <button class="btn ghost" id="cvBtn" type="button" hidden>Client view</button>
+      <button class="btn" id="addBtn" type="button" hidden>Add student</button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" id="tabOverview" data-go="overview" aria-selected="true">Overview</button>
+    <button class="tab" role="tab" id="tabPayments" data-go="payments" aria-selected="false">Payments</button>
+    <button class="tab" role="tab" id="tabSync" data-go="sync" aria-selected="false">Sync</button>
+  </div>
+
+  <section class="card panel" id="cvPanel" hidden aria-label="Client view">
+    <div class="card-head"><h2>Client view</h2><span class="sub">Hide payments before showing this screen to a client or vendor</span></div>
+    <p class="lead">Ticked payment types disappear everywhere: totals, charts, tables, student details and payment lists. The dashboard also becomes read-only and the Sync tab is hidden.</p>
+    <div class="cvchecks" id="cvChecks"></div>
+    <label class="pinrow">Exit PIN (optional)<input type="password" inputmode="numeric" id="cvPin" maxlength="6" placeholder="4 to 6 digits" autocomplete="off"></label>
+    <p class="cellsub" style="margin:6px 0 0;font-size:12px">With a PIN set, it is needed to leave Client view. If you forget it, the only way out is to clear this app's data, which removes the saved records, so export a data file first.</p>
+    <div class="actions" style="margin-top:12px"><button class="btn" id="cvStart" type="button">Start client view</button><button class="btn ghost" id="cvCancel" type="button">Cancel</button><span class="msg" id="cvMsg" role="status"></span></div>
+  </section>
+  <div class="cvbanner" id="cvBanner" hidden role="status">
+    <div><b>Client view</b> · read-only</div>
+    <div class="actions"><input type="password" inputmode="numeric" id="cvExitPin" maxlength="6" placeholder="PIN" aria-label="PIN" autocomplete="off" hidden><button class="btn ghost" id="cvExit" type="button">Exit client view</button><span class="msg" id="cvExitMsg" role="status"></span></div>
+  </div>
+
+  <div class="notice" id="sampleNote" hidden>
+    <span>These are example records so you can see the layout. Add your own students and payments, then remove the examples.</span>
+    <button class="btn ghost" id="rmSamples" type="button">Remove example records</button>
+  </div>
+  <div class="notice" id="offlineNote" hidden>Saved records can't be reached in this view, so the dashboard is empty.</div>
+  <div class="notice" id="errNote" role="alert" hidden></div>
+
+  <section class="card panel" id="addPanel" hidden aria-label="Add student">
+    <div class="card-head"><h2>New student</h2><span class="sub">Expected commission in ₹. Payments are recorded afterwards, as they arrive.</span></div>
+    <form id="addForm" class="formgrid" autocomplete="off" style="margin-bottom:0">
+      <label class="wide">Student name<input type="text" id="fName" required></label>
+      <label class="wide">University<input type="text" id="fUni" required></label>
+      <label>Country<input type="text" id="fCountry"></label>
+      <label>Enrolment date<input type="date" id="fDate" required></label>
+      <span></span><span></span>
+      <label>Remittance<input type="number" id="fRem" min="0" step="1" value="0"></label>
+      <label>Education Loan<input type="number" id="fLoan" min="0" step="1" value="0"></label>
+      <label>Forex<input type="number" id="fForex" min="0" step="1" value="0"></label>
+      <label>University<input type="number" id="fUniC" min="0" step="1" value="0"></label>
+      <div class="actions">
+        <button class="btn" type="submit" id="saveBtn">Save student</button>
+        <button class="btn ghost" type="button" id="cancelBtn">Cancel</button>
+        <span class="msg" id="formMsg" role="status"></span>
+      </div>
+    </form>
+  </section>
+
+  <!-- OVERVIEW -->
+  <div class="view" id="viewOverview">
+    <section class="tiles" aria-label="Summary">
+      <div class="card tile primary"><div class="lbl">Received</div><div class="val" id="kRecv">–</div><div class="foot" id="kRecvFoot">&nbsp;</div></div>
+      <div class="card tile"><div class="lbl">Pending</div><div class="val" id="kPend">–</div><div class="foot" id="kPendFoot">&nbsp;</div></div>
+      <div class="card tile"><div class="lbl">Students with pending</div><div class="val" id="kOwing">–</div><div class="foot" id="kOwingFoot">&nbsp;</div></div>
+      <div class="card tile"><div class="lbl">Payments recorded</div><div class="val" id="kCount">–</div><div class="foot" id="kCountFoot">&nbsp;</div></div>
+    </section>
+
+    <section class="split">
+      <div class="card">
+        <div class="card-head"><h2>Received by month</h2><span class="sub">Stacked by stream, by payment date</span></div>
+        <div id="chartBox"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>By stream</h2><span class="sub" id="streamSub"></span></div>
+        <div class="streams" id="streams"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Top universities</h2><span class="sub">Commission received, split by stream</span></div>
+      <div class="unis" id="unis"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>All students</h2><span class="sub" id="ledgerSub"></span></div>
+      <div class="toolbar">
+        <div class="left"><input type="search" id="q" placeholder="Search student, university or country" aria-label="Search students"></div>
+        <span class="sub" style="color:var(--muted);font-size:12px">All-time position per student. Select a name for details.</span>
+      </div>
+      <div class="tablewrap">
+        <table class="wide">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+          <tfoot id="tfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div class="view" id="viewPayments" hidden>
+    <section class="card">
+      <div class="card-head"><h2>Payments received</h2><span class="sub" id="payCount"></span></div>
+      <form id="ptForm" class="formgrid panel" autocomplete="off" hidden>
+        <label class="wide">Student<select id="ptStudent" required></select></label>
+        <label>Stream<select id="ptStream"></select></label>
+        <label>Date received<input type="date" id="ptDate" required></label>
+        <label>Amount (₹)<input type="number" id="ptAmt" min="1" step="1" required></label>
+        <label class="wide">Note (optional)<input type="text" id="ptNote" placeholder="e.g. second instalment, bank reference"></label>
+        <div class="actions">
+          <button class="btn" type="submit" id="ptSave">Record payment</button>
+          <span class="msg" id="ptMsg" role="status"></span>
+        </div>
+      </form>
+      <div class="toolbar">
+        <div class="left">
+          <input type="search" id="pq" placeholder="Search student or note" aria-label="Search payments">
+          <select id="pstream" aria-label="Stream filter"></select>
+        </div>
+        <button class="btn" id="ptToggle" type="button" hidden>Record payment</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Date</th><th>Student</th><th>Stream</th><th class="num">Amount</th><th>Note</th><th id="ptThAct"></th></tr></thead>
+          <tbody id="ptBody"></tbody>
+          <tfoot id="ptFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- SYNC -->
+  <div class="view" id="viewSync" hidden>
+    <section class="card">
+      <div class="card-head"><h2>Keep the online dashboard and the offline copy the same</h2></div>
+      <p class="lead">Each copy works on its own. To make them match, send a data file from one copy and bring it into the other, then do the same the other way round. If both copies changed the same record, the most recent edit wins. Removed records are removed in both.</p>
+      <div class="syncstat" id="syncStat"></div>
+      <div class="notice" id="persistWarn" style="margin-top:12px" hidden>This browser is blocking storage, so data in this offline copy will be lost when you close it. Export a data file before you leave.</div>
+    </section>
+    <section class="split2">
+      <div class="card">
+        <div class="card-head"><h2>Send data out</h2></div>
+        <p class="lead">Saves everything in this copy to a data file that you can bring into the other copy.</p>
+        <div class="actions"><button class="btn" id="syncExport" type="button">Export data file</button><span class="msg" id="syncExportMsg" role="status"></span></div>
+        <textarea id="syncText" class="codebox" rows="6" readonly hidden aria-label="Exported data"></textarea>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Bring data in</h2></div>
+        <p class="lead">Choose a data file exported from the other copy. You'll see what will change before anything is saved.</p>
+        <div class="actions"><input type="file" id="syncFile" accept=".json,application/json" aria-label="Data file"><span class="msg" id="syncInMsg" role="status"></span></div>
+        <div class="preview" id="syncPreview" hidden></div>
+        <details><summary>Paste data instead</summary><textarea id="syncPaste" class="codebox" rows="5" aria-label="Pasted data"></textarea><div class="actions" style="margin-top:8px"><button class="btn ghost" id="syncPasteGo" type="button">Check pasted data</button></div></details>
+      </div>
+    </section>
+    <section class="card" id="offlineGet" hidden>
+      <div class="card-head"><h2>Offline copy</h2></div>
+      <p class="lead">One file that opens in any browser without internet. It starts with all the data in this dashboard, then keeps its own records in that browser.</p>
+      <div class="actions"><button class="btn" id="offlineDl" type="button">Download offline copy</button><span class="msg" id="offlineMsg" role="status"></span></div>
+    </section>
+    <section class="card" id="offlineHow" hidden>
+      <div class="card-head"><h2>About this offline copy</h2></div>
+      <p class="lead" style="margin:0">Records you add here are saved in this browser, on this computer. Open the file in the same browser each time, and export a data file now and then as a backup. To pick up changes made online, use Bring data in with a file exported from the online dashboard.</p>
+    </section>
+  </div>
+
+  <!-- STUDENT DETAIL -->
+  <div class="view" id="viewStudent" hidden></div>
+</div>
+
+<script id="seed" type="application/json">null</script>
+<script>
+(function () {
+  var STREAMS = [
+    { k: 'remittance', n: 'Remittance', c: 'var(--s1)' },
+    { k: 'loan', n: 'Education Loan', c: 'var(--s2)' },
+    { k: 'forex', n: 'Forex', c: 'var(--s3)' },
+    { k: 'uni', n: 'University', c: 'var(--s4)' }
+  ];
+  var COLS = [
+    { k: 'name', n: 'Student' }, { k: 'university', n: 'University' },
+    { k: 'remittance', n: 'Remittance', num: 1, dot: 0 }, { k: 'loan', n: 'Education Loan', num: 1, dot: 1 },
+    { k: 'forex', n: 'Forex', num: 1, dot: 2 }, { k: 'uni', n: 'University', num: 1, dot: 3 },
+    { k: 'received', n: 'Received', num: 1 }, { k: 'pending', n: 'Pending', num: 1 }, { k: 'status', n: 'Status' }
+  ];
+  var rows = [], pays = [], allRows = [], allPays = [], loadedS = false, loadedP = false, db = null, store = null, canWrite = false, canWriteBase = false, clientMode = false, hid = {}, pinHash = '', confirmKey = null, idx = {}, shellId = null;
+  var st = { period: 'all', q: '', sort: 'pending', dir: 'desc', pq: '', pstream: 'all' };
+  var route = { tab: 'overview', id: null };
+
+  /* Records come from the shared store (base). Changes made here are layered on top (ov) so they show at once,
+     and are dropped from the layer as soon as the store reports them. */
+  var base = { students: [], payments: [] };
+  var ov = { students: { add: {}, del: {}, patch: {} }, payments: { add: {}, del: {}, patch: {} } };
+  function applyOv(coll) {
+    var o = ov[coll];
+    var list = base[coll].filter(function (d) { return !o.del[d.id]; }).map(function (d) { return o.patch[d.id] ? Object.assign({}, d, o.patch[d.id]) : d; });
+    var have = {}; list.forEach(function (d) { have[d.id] = 1; });
+    Object.keys(o.add).forEach(function (id) { if (!have[id] && !o.del[id]) list.push(o.add[id]); });
+    return list;
+  }
+  function recompute() {
+    allRows = applyOv('students'); allPays = applyOv('payments');
+    if (clientMode) {
+      rows = allRows.map(function (r) { var o = Object.assign({}, r); STREAMS.forEach(function (s) { if (hid[s.k]) o[s.k] = 0; }); return o; });
+      pays = allPays.filter(function (p) { return !hid[p.stream]; });
+    } else { rows = allRows; pays = allPays; }
+  }
+  function reconcile(coll) {
+    var o = ov[coll], ids = {};
+    base[coll].forEach(function (d) { ids[d.id] = d; });
+    Object.keys(o.add).forEach(function (id) { if (ids[id]) delete o.add[id]; });
+    Object.keys(o.del).forEach(function (id) { if (!ids[id]) delete o.del[id]; });
+    Object.keys(o.patch).forEach(function (id) {
+      var d = ids[id]; if (!d) { delete o.patch[id]; return; }
+      var p = o.patch[id];
+      if (Object.keys(p).every(function (k) { return d[k] === p[k]; })) delete o.patch[id];
+    });
+  }
+  /* A layered change is dropped after 30 s even if the store never confirmed it, so it can't hide newer edits. */
+  function expire(coll, id) {
+    setTimeout(function () { delete ov[coll].add[id]; delete ov[coll].del[id]; delete ov[coll].patch[id]; recompute(); render(); }, 30000);
+  }
+  function lAdd(coll, id, data) { ov[coll].add[id] = Object.assign({}, data, { id: id }); delete ov[coll].del[id]; recompute(); expire(coll, id); }
+  function lDel(coll, id) { delete ov[coll].add[id]; ov[coll].del[id] = true; recompute(); expire(coll, id); }
+  function lPatch(coll, id, p) { ov[coll].patch[id] = Object.assign({}, ov[coll].patch[id] || {}, p); recompute(); expire(coll, id); }
+  function why(e) { return e && (e.code || e.message) ? ' Reason: ' + [e.code, e.message].filter(Boolean).join(' – ') : ''; }
+  function showErr(text) { var el = $('errNote'); el.textContent = text; el.hidden = false; }
+  function hideErr() { $('errNote').hidden = true; }
+
+  /* Two storage back ends with the same methods. Online: the shared store of the published page.
+     Offline: this browser's own storage, used when the file is opened from a computer without the online page.
+     Every change is stamped with updatedAt, and removals leave a tombstone, so two copies can be merged later. */
+  var nowTs = function () { return Date.now(); };
+  function onlineStore(d) {
+    return {
+      mode: 'online',
+      add: function (c, doc) { return d.collection(c).add(Object.assign({}, doc, { updatedAt: nowTs() })); },
+      put: function (c, id, doc) { return d.collection(c).doc(id).set(doc); },
+      update: function (c, id, p) { return d.collection(c).doc(id).update(Object.assign({}, p, { updatedAt: nowTs() })); },
+      del: function (c, id, ts) {
+        return d.collection(c).doc(id).delete().then(function () { return d.collection('tombstones').doc(c + '__' + id).set({ coll: c, id: id, ts: ts || nowTs() }); });
+      },
+      tombstones: function () { return d.collection('tombstones').get().then(function (s) { return s.docs.map(function (x) { return x.data(); }); }); },
+      subscribe: function (c, cb, err) { return d.collection(c).onSnapshot(cb, err); }
+    };
+  }
+  function localStore(seed) {
+    var KEY = 'vge-payment-hub:v1', persistOk = true, data = null;
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { persistOk = false; } }
+    try { var raw = localStorage.getItem(KEY); if (raw) data = JSON.parse(raw); } catch (e) { persistOk = false; }
+    if (!data || !data.students || !data.payments) {
+      data = { students: {}, payments: {}, tomb: {} };
+      if (seed && seed.format) {
+        (seed.students || []).forEach(function (d) { if (d && d.id) { var o = Object.assign({}, d); delete o.id; data.students[d.id] = o; } });
+        (seed.payments || []).forEach(function (d) { if (d && d.id) { var o = Object.assign({}, d); delete o.id; data.payments[d.id] = o; } });
+        (seed.tombstones || []).forEach(function (t) { if (t && t.coll && t.id) data.tomb[t.coll + '__' + t.id] = { coll: t.coll, id: t.id, ts: num(t.ts) }; });
+      }
+      save();
+    }
+    if (!data.tomb) data.tomb = {};
+    var subs = { students: [], payments: [] };
+    function emit(c) {
+      var docs = Object.keys(data[c]).map(function (id) { return { id: id, data: function () { return data[c][id]; } }; });
+      subs[c].forEach(function (cb) { cb({ docs: docs }); });
+    }
+    var rid = function (c) { return c.charAt(0) + nowTs().toString(36) + Math.random().toString(36).slice(2, 7); };
+    return {
+      mode: 'offline',
+      persistent: function () { return persistOk; },
+      add: function (c, doc) { var id = rid(c); data[c][id] = Object.assign({}, doc, { updatedAt: nowTs() }); save(); emit(c); return Promise.resolve({ id: id }); },
+      put: function (c, id, doc) { data[c][id] = Object.assign({}, doc); save(); emit(c); return Promise.resolve(); },
+      update: function (c, id, p) {
+        if (!data[c][id]) return Promise.reject({ code: 'not_found', message: 'This record no longer exists.' });
+        data[c][id] = Object.assign({}, data[c][id], p, { updatedAt: nowTs() }); save(); emit(c); return Promise.resolve();
+      },
+      del: function (c, id, ts) { delete data[c][id]; data.tomb[c + '__' + id] = { coll: c, id: id, ts: ts || nowTs() }; save(); emit(c); return Promise.resolve(); },
+      tombstones: function () { return Promise.resolve(Object.keys(data.tomb).map(function (k) { return data.tomb[k]; })); },
+      subscribe: function (c, cb) {
+        subs[c].push(cb);
+        setTimeout(function () { emit(c); }, 0);
+        return function () { subs[c] = subs[c].filter(function (x) { return x !== cb; }); };
+      }
+    };
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var num = function (v) { var n = Number(v); return isFinite(n) ? n : 0; };
+  var inr = function (n) { return '₹' + Math.round(n).toLocaleString('en-IN'); };
+  var short = function (n) {
+    if (n >= 1e5) return '₹' + (n / 1e5).toFixed(2).replace(/\.?0+$/, '') + 'L';
+    if (n >= 1e3) return '₹' + Math.round(n / 1e3) + 'k';
+    return '₹' + Math.round(n);
+  };
+  var sum = function (list, f) { return list.reduce(function (a, r) { return a + f(r); }, 0); };
+  var mkey = function (d) { return String(d || '').slice(0, 7); };
+  var mlabel = function (k, long) {
+    var d = new Date(k + '-01T00:00:00Z');
+    if (isNaN(d)) return k;
+    return d.toLocaleString('en-IN', long ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' });
+  };
+  var fdate = function (s) {
+    var d = new Date(String(s) + 'T00:00:00Z');
+    return isNaN(d) ? esc(s || '') : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  };
+  var today = function () { return new Date().toISOString().slice(0, 10); };
+  var streamOf = function (k) { for (var i = 0; i < STREAMS.length; i++) if (STREAMS[i].k === k) return STREAMS[i]; return null; };
+  var inPeriod = function (d) { return st.period === 'all' || mkey(d) === st.period; };
+  var vis = function () { return STREAMS.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !(clientMode && hid[x.s.k]); }); };
+  var periodLabel = function () { return st.period === 'all' ? 'All time' : mlabel(st.period, true); };
+
+  function buildIndex() {
+    idx = {};
+    pays.forEach(function (p) { (idx[p.studentId] || (idx[p.studentId] = [])).push(p); });
+  }
+  function stats(r) {
+    var list = idx[r.id] || [];
+    var exp = STREAMS.map(function (s) { return num(r[s.k]); });
+    var rec = STREAMS.map(function (s) { return sum(list.filter(function (p) { return p.stream === s.k; }), function (p) { return num(p.amount); }); });
+    var recP = STREAMS.map(function (s) { return sum(list.filter(function (p) { return p.stream === s.k && inPeriod(p.date); }), function (p) { return num(p.amount); }); });
+    var pend = exp.map(function (e, i) { return Math.max(0, e - rec[i]); });
+    var t = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    var o = { exp: exp, rec: rec, recP: recP, pend: pend, expT: t(exp), recT: t(rec), recPT: t(recP), pendT: t(pend), n: list.length };
+    o.status = o.expT > 0 && o.pendT === 0 ? 'paid' : (o.recT > 0 ? 'partial' : 'none');
+    return o;
+  }
+  function months() {
+    var s = {};
+    pays.forEach(function (p) { if (mkey(p.date)) s[mkey(p.date)] = 1; });
+    return Object.keys(s).sort();
+  }
+  function pill(kind) {
+    var ic = {
+      paid: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.2l2.3 2.3L8.5 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      partial: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 1.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor"/></svg>',
+      none: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 3v2.2l1.4.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>'
+    };
+    var lbl = { paid: 'Paid in full', partial: 'Partly received', none: 'Not received' };
+    return '<span class="pill ' + kind + '">' + ic[kind] + lbl[kind] + '</span>';
+  }
+  function slink(r) { return '<a class="slink" href="#student-' + esc(r.id) + '" data-sid="' + esc(r.id) + '">' + esc(r.name) + '</a>'; }
+
+  /* ---------- routing ---------- */
+  function parseHash(h) {
+    h = String(h || '').replace(/^#/, '');
+    if (h === 'payments') return { tab: 'payments', id: null };
+    if (h === 'sync') return { tab: 'sync', id: null };
+    if (h.indexOf('student-') === 0) return { tab: 'student', id: h.slice(8) };
+    return { tab: 'overview', id: null };
+  }
+  function go(h) {
+    route = parseHash(h); confirmKey = null;
+    try { if (location.hash !== '#' + h) location.hash = h; } catch (e) {}
+    render(); window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', function () { var r = parseHash(location.hash); if (r.tab !== route.tab || r.id !== route.id) { route = r; confirmKey = null; render(); window.scrollTo(0, 0); } });
+
+  /* ---------- overview ---------- */
+  function renderPeriod() {
+    var sel = $('period'), cur = st.period, ms = months();
+    if (cur !== 'all' && ms.indexOf(cur) < 0) cur = st.period = 'all';
+    sel.innerHTML = '<option value="all">All time</option>' + ms.slice().reverse().map(function (m) { return '<option value="' + m + '">' + mlabel(m, true) + '</option>'; }).join('');
+    sel.value = cur;
+  }
+  function renderTiles(all) {
+    var inP = pays.filter(function (p) { return inPeriod(p.date); });
+    var recv = sum(inP, function (p) { return num(p.amount); });
+    var pend = sum(all, function (s) { return s.pendT; }), exp = sum(all, function (s) { return s.expT; });
+    var owing = all.filter(function (s) { return s.pendT > 0; }).length;
+    var has = rows.length > 0;
+    $('kRecv').textContent = has ? inr(recv) : '–';
+    $('kRecvFoot').textContent = has ? periodLabel() : ' ';
+    $('kPend').textContent = has ? inr(pend) : '–';
+    $('kPendFoot').textContent = has ? 'of ' + inr(exp) + ' expected' : ' ';
+    $('kOwing').textContent = has ? String(owing) : '–';
+    $('kOwingFoot').textContent = has ? 'of ' + rows.length + (rows.length === 1 ? ' student' : ' students') : ' ';
+    $('kCount').textContent = has ? String(inP.length) : '–';
+    var last = inP.map(function (p) { return p.date; }).sort().pop();
+    $('kCountFoot').textContent = has ? (last ? 'Latest ' + fdate(last) : periodLabel()) : ' ';
+  }
+  function renderStreams(all) {
+    var inP = pays.filter(function (p) { return inPeriod(p.date); });
+    var tot = sum(inP, function (p) { return num(p.amount); });
+    $('streamSub').textContent = periodLabel();
+    $('streams').innerHTML = vis().map(function (x) { var s = x.s, i = x.i;
+      var v = sum(inP.filter(function (p) { return p.stream === s.k; }), function (p) { return num(p.amount); });
+      var pd = sum(all, function (x) { return x.pend[i]; });
+      var p = tot ? v / tot * 100 : 0;
+      return '<div class="stream"><div class="top"><span class="nm"><span class="dot" style="background:' + s.c + '"></span>' + s.n + '</span><span class="amt">' + inr(v) + '</span></div>' +
+        '<div class="meter" role="img" aria-label="' + s.n + ' ' + Math.round(p) + ' percent of received"><i style="width:' + p.toFixed(1) + '%;background:' + s.c + '"></i></div>' +
+        '<div class="pct"><span>' + Math.round(p) + '% of received</span><span>' + inr(pd) + ' pending</span></div></div>';
+    }).join('');
+  }
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    var p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+  function renderChart() {
+    var box = $('chart'), ms = months();
+    $('legend').innerHTML = vis().map(function (x) { var s = x.s; return '<span><i class="dot" style="background:' + s.c + '"></i>' + s.n + '</span>'; }).join('');
+    if (!ms.length) { box.innerHTML = '<div class="empty">Monthly receipts appear here once payments are recorded.</div>'; return; }
+    var W = Math.max(280, box.clientWidth || 600), H = 270, ml = 46, mr = 6, mt = 22, mb = 28;
+    var iw = W - ml - mr, ih = H - mt - mb;
+    var data = ms.map(function (m) {
+      var list = pays.filter(function (p) { return mkey(p.date) === m; });
+      var v = STREAMS.map(function (s) { return sum(list.filter(function (p) { return p.stream === s.k; }), function (p) { return num(p.amount); }); });
+      return { m: m, v: v, t: v.reduce(function (a, b) { return a + b; }, 0) };
+    });
+    var top = niceMax(Math.max.apply(null, data.map(function (d) { return d.t; })));
+    var y = function (v) { return mt + ih - v / top * ih; };
+    var band = iw / data.length, bw = Math.min(64, band * 0.6);
+    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Commission received per month, stacked by stream">';
+    for (var i = 0; i <= 4; i++) {
+      var tv = top / 4 * i, ty = y(tv);
+      out += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + ty + '" y2="' + ty + '" stroke="' + (i === 0 ? 'var(--axis)' : 'var(--grid)') + '" stroke-width="1"/>' +
+        '<text x="' + (ml - 8) + '" y="' + (ty + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + short(tv) + '</text>';
+    }
+    data.forEach(function (d, i) {
+      var x = ml + band * i + (band - bw) / 2, acc = 0, last = -1;
+      var dim = st.period !== 'all' && st.period !== d.m;
+      d.v.forEach(function (v, j) { if (v > 0) last = j; });
+      out += '<g opacity="' + (dim ? .35 : 1) + '">';
+      d.v.forEach(function (v, j) {
+        if (v <= 0) return;
+        var y1 = y(acc + v), h = y(acc) - y1; acc += v;
+        if (j === last && h > 6) {
+          var r = 4;
+          out += '<path d="M' + x + ' ' + (y1 + h) + 'V' + (y1 + r) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y1 + ' ' + (x + bw) + ' ' + (y1 + r) + 'V' + (y1 + h) + 'Z" fill="' + STREAMS[j].c + '" stroke="var(--surface)" stroke-width="2"/>';
+        } else out += '<rect x="' + x + '" y="' + y1 + '" width="' + bw + '" height="' + h + '" fill="' + STREAMS[j].c + '" stroke="var(--surface)" stroke-width="2"/>';
+      });
+      if (band >= 46) out += '<text x="' + (x + bw / 2) + '" y="' + (y(d.t) - 6) + '" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink2)">' + short(d.t) + '</text>';
+      out += '<text x="' + (x + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--muted)">' + mlabel(d.m) + '</text></g>';
+    });
+    data.forEach(function (d, i) {
+      out += '<rect class="hit" data-i="' + i + '" tabindex="0" x="' + (ml + band * i) + '" y="' + mt + '" width="' + band + '" height="' + ih + '" fill="transparent" aria-label="' + mlabel(d.m, true) + ' received ' + inr(d.t) + '"/>';
+    });
+    box.innerHTML = out + '</svg>';
+    var tip = $('tip'), wrapBox = $('chartBox');
+    function show(i) {
+      var d = data[i];
+      tip.innerHTML = '<b>' + mlabel(d.m, true) + '</b>' + STREAMS.map(function (s, j) { if (clientMode && hid[s.k]) return '';
+        return '<div class="tr"><span><i class="dot" style="background:' + s.c + '"></i>' + s.n + '</span><span>' + inr(d.v[j]) + '</span></div>';
+      }).join('') + '<div class="tr total"><span>Received</span><span>' + inr(d.t) + '</span></div>';
+      tip.hidden = false;
+      var cx = ml + band * i + band / 2, tw = tip.offsetWidth, left = cx + 12;
+      if (left + tw > wrapBox.clientWidth) left = cx - tw - 12;
+      tip.style.left = Math.max(0, left) + 'px'; tip.style.top = (mt + 6) + 'px';
+    }
+    box.querySelectorAll('.hit').forEach(function (el) {
+      var i = +el.getAttribute('data-i');
+      el.addEventListener('mouseenter', function () { show(i); });
+      el.addEventListener('focus', function () { show(i); });
+      el.addEventListener('blur', function () { tip.hidden = true; });
+      el.addEventListener('mouseleave', function () { tip.hidden = true; });
+    });
+  }
+  function renderUnis(all) {
+    var map = {};
+    rows.forEach(function (r, i) {
+      var s = all[i], k = r.university || 'Unknown';
+      var o = map[k] || (map[k] = { name: k, country: r.country, n: 0, v: [0, 0, 0, 0], pend: 0 });
+      o.n++; o.pend += s.pendT;
+      s.recP.forEach(function (v, j) { o.v[j] += v; });
+    });
+    var arr = Object.keys(map).map(function (k) { var o = map[k]; o.t = o.v.reduce(function (a, b) { return a + b; }, 0); return o; })
+      .filter(function (o) { return o.t > 0 || o.pend > 0; })
+      .sort(function (a, b) { return (b.t - a.t) || (b.pend - a.pend); }).slice(0, 6);
+    if (!arr.length) { $('unis').innerHTML = '<div class="empty">No universities yet.</div>'; return; }
+    var max = Math.max.apply(null, arr.map(function (o) { return o.t; })) || 1;
+    $('unis').innerHTML = arr.map(function (o) {
+      var bar = o.v.map(function (v, j) { return v > 0 ? '<i title="' + STREAMS[j].n + ' ' + inr(v) + '" style="width:' + (v / max * 100).toFixed(2) + '%;background:' + STREAMS[j].c + '"></i>' : ''; }).join('');
+      return '<div class="uni"><div class="u"><b>' + esc(o.name) + '</b><small>' + esc(o.country || '') + (o.country ? ' · ' : '') + o.n + (o.n === 1 ? ' student' : ' students') + (o.pend ? ' · ' + inr(o.pend) + ' pending' : '') + '</small></div>' +
+        '<div class="bar">' + bar + '</div><div class="t">' + inr(o.t) + '</div></div>';
+    }).join('');
+  }
+  function renderLedger(all) {
+    $('thead').innerHTML = COLS.filter(function (c) { return !(clientMode && hid[c.k]); }).map(function (c) {
+      var active = st.sort === c.k, arrow = active ? (st.dir === 'asc' ? '▲' : '▼') : '';
+      var dot = c.dot != null ? '<i class="dot" style="background:' + STREAMS[c.dot].c + ';margin-right:0"></i>' : '';
+      return '<th class="' + (c.num ? 'num' : '') + '" aria-sort="' + (active ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" data-k="' + c.k + '">' + dot + c.n + '<span class="arrow">' + arrow + '</span></button></th>';
+    }).join('');
+    var q = st.q.trim().toLowerCase();
+    var list = rows.map(function (r, i) { return { r: r, s: all[i] }; }).filter(function (x) {
+      return !q || [x.r.name, x.r.university, x.r.country].join(' ').toLowerCase().indexOf(q) > -1;
+    });
+    var k = st.sort, d = st.dir === 'asc' ? 1 : -1, order = { none: 0, partial: 1, paid: 2 };
+    list.sort(function (a, b) {
+      if (k === 'name' || k === 'university') return String(a.r[k] || '').localeCompare(String(b.r[k] || '')) * d;
+      var f = function (x) {
+        if (k === 'received') return x.s.recT; if (k === 'pending') return x.s.pendT; if (k === 'status') return order[x.s.status];
+        for (var i = 0; i < STREAMS.length; i++) if (STREAMS[i].k === k) return x.s.rec[i]; return 0;
+      };
+      return (f(a) - f(b)) * d || String(a.r.name).localeCompare(String(b.r.name));
+    });
+    $('ledgerSub').textContent = list.length + (list.length === 1 ? ' student' : ' students');
+    var tb = $('tbody');
+    if (!(loadedS && loadedP)) { tb.innerHTML = '<tr><td class="empty" colspan="9">Loading records…</td></tr>'; $('tfoot').innerHTML = ''; return; }
+    if (!list.length) {
+      tb.innerHTML = '<tr><td class="empty" colspan="9">' + (rows.length ? 'No students match this search.' : 'No students yet. Use Add student to enter the first one.') + '</td></tr>';
+      $('tfoot').innerHTML = ''; return;
+    }
+    tb.innerHTML = list.map(function (x) {
+      var r = x.r, s = x.s;
+      var cells = vis().map(function (xx) { var m = xx.s, i = xx.i;
+        if (!s.exp[i] && !s.rec[i]) return '<td class="num"><span class="cellsub">–</span></td>';
+        return '<td class="num">' + (s.rec[i] ? inr(s.rec[i]) : '<span class="cellsub">₹0</span>') + (s.pend[i] ? '<small>of ' + inr(s.exp[i]) + '</small>' : '') + '</td>';
+      }).join('');
+      return '<tr><td>' + slink(r) + '</td><td>' + esc(r.university) + '<small>' + esc(r.country || '') + '</small></td>' + cells +
+        '<td class="num"><b>' + inr(s.recT) + '</b></td><td class="num">' + (s.pendT ? '<b>' + inr(s.pendT) + '</b>' : '<span class="cellsub">–</span>') + '</td><td>' + pill(s.status) + '</td></tr>';
+    }).join('');
+    $('tfoot').innerHTML = '<tr><td>Total</td><td></td>' + vis().map(function (xx) { var i = xx.i; return '<td class="num">' + inr(sum(list, function (x) { return x.s.rec[i]; })) + '</td>'; }).join('') +
+      '<td class="num">' + inr(sum(list, function (x) { return x.s.recT; })) + '</td><td class="num">' + inr(sum(list, function (x) { return x.s.pendT; })) + '</td><td></td></tr>';
+  }
+
+  /* ---------- payments tab ---------- */
+  function renderPaymentsTab() {
+    var sel = $('ptStudent'), cur = sel.value;
+    var sorted = rows.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    sel.innerHTML = sorted.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.name) + ' · ' + esc(r.university) + '</option>'; }).join('');
+    if (cur && sorted.some(function (r) { return r.id === cur; })) sel.value = cur;
+    var ps = $('pstream'), pcur = st.pstream; if (clientMode && hid[pcur]) pcur = st.pstream = 'all';
+    ps.innerHTML = '<option value="all">All streams</option>' + vis().map(function (x) { var s = x.s; return '<option value="' + s.k + '">' + s.n + '</option>'; }).join('');
+    ps.value = pcur;
+    var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
+    var q = st.pq.trim().toLowerCase();
+    var list = pays.filter(function (p) {
+      if (!inPeriod(p.date)) return false;
+      if (st.pstream !== 'all' && p.stream !== st.pstream) return false;
+      var nm = byId[p.studentId] ? byId[p.studentId].name : '';
+      return !q || (nm + ' ' + (p.note || '')).toLowerCase().indexOf(q) > -1;
+    }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id)); });
+    $('payCount').textContent = list.length + (list.length === 1 ? ' payment' : ' payments') + ' · ' + periodLabel();
+    $('ptThAct').textContent = '';
+    var tb = $('ptBody'), span = 6;
+    if (!(loadedS && loadedP)) { tb.innerHTML = '<tr><td class="empty" colspan="' + span + '">Loading records…</td></tr>'; $('ptFoot').innerHTML = ''; return; }
+    if (!list.length) { tb.innerHTML = '<tr><td class="empty" colspan="' + span + '">' + (pays.length ? 'No payments match these filters.' : 'No payments yet. Use Record payment when a commission arrives.') + '</td></tr>'; $('ptFoot').innerHTML = ''; return; }
+    tb.innerHTML = list.map(function (p) {
+      var s = streamOf(p.stream), r = byId[p.studentId];
+      var act = canWrite ? '<button class="rm" type="button" data-delp="' + esc(p.id) + '">' + (confirmKey === 'p' + p.id ? 'Confirm remove' : 'Remove') + '</button>' : '';
+      return '<tr><td>' + fdate(p.date) + '</td><td>' + (r ? slink(r) : '<span class="cellsub">Removed student</span>') + '</td>' +
+        '<td><span class="dot" style="background:' + (s ? s.c : 'var(--axis)') + '"></span>' + esc(s ? s.n : p.stream) + '</td>' +
+        '<td class="num"><b>' + inr(num(p.amount)) + '</b></td><td class="wrapcell">' + esc(p.note || '') + '</td><td class="num">' + act + '</td></tr>';
+    }).join('');
+    $('ptFoot').innerHTML = '<tr><td>Total</td><td></td><td></td><td class="num">' + inr(sum(list, function (p) { return num(p.amount); })) + '</td><td></td><td></td></tr>';
+  }
+
+  /* ---------- student detail ---------- */
+  function buildShell(r) {
+    var payForm = canWrite ?
+      '<form id="sdPayForm" class="formgrid panel" autocomplete="off" hidden>' +
+        '<label>Stream<select id="sdStream">' + STREAMS.map(function (s) { return '<option value="' + s.k + '">' + s.n + '</option>'; }).join('') + '</select></label>' +
+        '<label>Date received<input type="date" id="sdDate" required></label>' +
+        '<label>Amount (₹)<input type="number" id="sdAmt" min="1" step="1" required></label>' +
+        '<label>Note (optional)<input type="text" id="sdNote" placeholder="e.g. second instalment"></label>' +
+        '<div class="actions"><button class="btn" type="submit" id="sdSave">Record payment</button><button class="btn ghost" type="button" id="sdPayCancel">Cancel</button><span class="msg" id="sdMsg" role="status"></span></div>' +
+      '</form>' : '';
+    var editForm = canWrite ?
+      '<form id="sdEditForm" class="formgrid panel" autocomplete="off" hidden>' +
+        STREAMS.map(function (s, i) { return '<label>' + s.n + ' (expected ₹)<input type="number" id="sdE' + i + '" min="0" step="1"></label>'; }).join('') +
+        '<div class="actions"><button class="btn" type="submit" id="sdESave">Save expected amounts</button><button class="btn ghost" type="button" id="sdECancel">Cancel</button><span class="msg" id="sdEMsg" role="status"></span></div>' +
+      '</form>' : '';
+    $('viewStudent').innerHTML =
+      '<button class="back" type="button" data-go="overview">← All students</button>' +
+      '<div class="card"><div class="sd-head" id="sdHead"></div></div>' +
+      '<section class="tiles" id="sdTiles"></section>' +
+      '<section class="card"><div class="card-head"><h2>Commission by stream</h2>' + (canWrite ? '<button class="btn ghost" type="button" id="sdEditBtn">Edit expected amounts</button>' : '') + '</div>' + editForm +
+        '<div class="tablewrap"><table><thead><tr><th>Stream</th><th class="num">Expected</th><th class="num">Received</th><th class="num">Pending</th><th>Progress</th><th>Status</th></tr></thead><tbody id="sdStreams"></tbody><tfoot id="sdStreamsFoot"></tfoot></table></div></section>' +
+      '<section class="card"><div class="card-head"><h2>Payment history</h2>' + (canWrite ? '<button class="btn" type="button" id="sdPayBtn">Record payment</button>' : '') + '</div>' + payForm +
+        '<div class="tablewrap"><table><thead><tr><th>Date received</th><th>Stream</th><th class="num">Amount</th><th>Note</th><th></th></tr></thead><tbody id="sdPays"></tbody><tfoot id="sdPaysFoot"></tfoot></table></div>' +
+        (canWrite ? '<div class="danger-zone"><button class="rm" type="button" id="sdRemove">Remove student</button></div>' : '') + '</section>';
+    if (canWrite) wireDetail(r.id);
+  }
+  function wireDetail(sid) {
+    $('sdDate').value = today();
+    $('sdPayBtn').addEventListener('click', function () { $('sdPayForm').hidden = false; $('sdEditForm').hidden = true; $('sdDate').value = $('sdDate').value || today(); $('sdAmt').focus(); });
+    $('sdPayCancel').addEventListener('click', function () { $('sdPayForm').hidden = true; $('sdMsg').textContent = ''; });
+    $('sdPayForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      savePayment(sid, $('sdStream').value, $('sdDate').value, $('sdAmt').value, $('sdNote').value, $('sdSave'), $('sdMsg'), function () { $('sdAmt').value = ''; $('sdNote').value = ''; });
+    });
+    $('sdEditBtn').addEventListener('click', function () {
+      var r = rows.find(function (x) { return x.id === sid; }); if (!r) return;
+      STREAMS.forEach(function (s, i) { $('sdE' + i).value = num(r[s.k]); });
+      $('sdEditForm').hidden = false; $('sdPayForm').hidden = true;
+    });
+    $('sdECancel').addEventListener('click', function () { $('sdEditForm').hidden = true; $('sdEMsg').textContent = ''; });
+    $('sdEditForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var patch = {}; STREAMS.forEach(function (s, i) { patch[s.k] = Math.max(0, num($('sdE' + i).value)); });
+      var b = $('sdESave'); b.disabled = true; $('sdEMsg').textContent = '';
+      store.update('students', sid, patch).then(function () { hideErr(); lPatch('students', sid, patch); $('sdEditForm').hidden = true; render(); })
+        .catch(function (err) { $('sdEMsg').textContent = "Couldn't save." + why(err); }).then(function () { b.disabled = false; });
+    });
+    $('sdRemove').addEventListener('click', async function () {
+      if (confirmKey !== 's' + sid) { confirmKey = 's' + sid; $('sdRemove').textContent = 'Confirm: remove student and all their payments'; return; }
+      confirmKey = null; $('sdRemove').disabled = true;
+      var ids = (idx[sid] || []).map(function (p) { return p.id; });
+      try {
+        for (var i = 0; i < ids.length; i++) { await store.del('payments', ids[i]); lDel('payments', ids[i]); }
+        await store.del('students', sid);
+        lDel('students', sid); hideErr();
+        go('overview');
+      } catch (e) { $('sdRemove').disabled = false; $('sdRemove').textContent = 'Remove student'; showErr("Couldn't remove this student." + why(e)); render(); }
+    });
+  }
+  function renderStudent() {
+    var box = $('viewStudent');
+    var r = rows.find(function (x) { return x.id === route.id; });
+    if (!r) {
+      shellId = null;
+      box.innerHTML = '<button class="back" type="button" data-go="overview">← All students</button><div class="card"><div class="empty">' + ((loadedS && loadedP) ? 'This student could not be found. They may have been removed.' : 'Loading…') + '</div></div>';
+      return;
+    }
+    if (shellId !== r.id) { buildShell(r); shellId = r.id; }
+    var s = stats(r), list = (idx[r.id] || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    $('sdHead').innerHTML = '<div><div class="sd-title">' + esc(r.name) + '</div><div class="sd-meta">' + esc(r.university) + (r.country ? ' · ' + esc(r.country) : '') + (r.date ? ' · Enrolled ' + fdate(r.date) : '') + '</div></div>' + pill(s.status);
+    var last = list.length ? list[0].date : null;
+    $('sdTiles').innerHTML =
+      '<div class="card tile"><div class="lbl">Expected commission</div><div class="val">' + inr(s.expT) + '</div><div class="foot">&nbsp;</div></div>' +
+      '<div class="card tile primary"><div class="lbl">Received so far</div><div class="val">' + inr(s.recT) + '</div><div class="foot">' + (s.expT ? Math.round(Math.min(100, s.recT / s.expT * 100)) + '% of expected' : '&nbsp;') + '</div></div>' +
+      '<div class="card tile"><div class="lbl">Pending</div><div class="val">' + inr(s.pendT) + '</div><div class="foot">' + (s.pendT ? 'still to receive' : 'nothing outstanding') + '</div></div>' +
+      '<div class="card tile"><div class="lbl">Payments</div><div class="val">' + s.n + '</div><div class="foot">' + (last ? 'Latest ' + fdate(last) : 'None yet') + '</div></div>';
+    $('sdStreams').innerHTML = vis().map(function (xx) { var m = xx.s, i = xx.i;
+      var e = s.exp[i], rc = s.rec[i], pd = s.pend[i];
+      var kind = !e && !rc ? null : (e > 0 && pd === 0 ? 'paid' : (rc > 0 ? 'partial' : 'none'));
+      var pct = e ? Math.min(100, rc / e * 100) : (rc ? 100 : 0);
+      return '<tr><td><span class="dot" style="background:' + m.c + '"></span>' + m.n + '</td><td class="num">' + (e ? inr(e) : '<span class="cellsub">–</span>') + '</td><td class="num"><b>' + inr(rc) + '</b></td>' +
+        '<td class="num">' + (pd ? '<b>' + inr(pd) + '</b>' : '<span class="cellsub">–</span>') + '</td>' +
+        '<td class="progress"><div class="meter" role="img" aria-label="' + m.n + ' ' + Math.round(pct) + ' percent received"><i style="width:' + pct.toFixed(1) + '%;background:' + m.c + '"></i></div><small>' + Math.round(pct) + '%</small></td>' +
+        '<td>' + (kind ? pill(kind) : '<span class="cellsub">Not applicable</span>') + '</td></tr>';
+    }).join('');
+    $('sdStreamsFoot').innerHTML = '<tr><td>Total</td><td class="num">' + inr(s.expT) + '</td><td class="num">' + inr(s.recT) + '</td><td class="num">' + inr(s.pendT) + '</td><td></td><td></td></tr>';
+    $('sdPays').innerHTML = list.length ? list.map(function (p) {
+      var m = streamOf(p.stream);
+      var act = canWrite ? '<button class="rm" type="button" data-delp="' + esc(p.id) + '">' + (confirmKey === 'p' + p.id ? 'Confirm remove' : 'Remove') + '</button>' : '';
+      return '<tr><td>' + fdate(p.date) + '</td><td><span class="dot" style="background:' + (m ? m.c : 'var(--axis)') + '"></span>' + esc(m ? m.n : p.stream) + '</td><td class="num"><b>' + inr(num(p.amount)) + '</b></td><td class="wrapcell">' + esc(p.note || '') + '</td><td class="num">' + act + '</td></tr>';
+    }).join('') : '<tr><td class="empty" colspan="5">No payments recorded for this student yet.</td></tr>';
+    $('sdPaysFoot').innerHTML = list.length ? '<tr><td>Total received</td><td></td><td class="num">' + inr(s.recT) + '</td><td></td><td></td></tr>' : '';
+  }
+
+  /* ---------- shared actions ---------- */
+  function savePayment(sid, stream, date, amount, note, btn, msgEl, done) {
+    var amt = num(amount);
+    if (!store || !sid) return;
+    if (!(amt > 0)) { msgEl.className = 'msg'; msgEl.textContent = 'Enter an amount above zero.'; return; }
+    if (!date) { msgEl.className = 'msg'; msgEl.textContent = 'Pick the date the commission was received.'; return; }
+    btn.disabled = true; msgEl.textContent = '';
+    var doc = { studentId: sid, stream: stream, date: date, amount: amt, note: String(note || '').trim(), sample: false };
+    store.add('payments', doc)
+      .then(function (ref) { hideErr(); lAdd('payments', ref.id, doc); msgEl.className = 'msg ok'; msgEl.textContent = 'Recorded ' + inr(amt) + '.'; if (done) done(); render(); })
+      .catch(function (err) { msgEl.className = 'msg'; msgEl.textContent = "Couldn't save this payment." + why(err); })
+      .then(function () { btn.disabled = false; });
+  }
+
+  function render() {
+    if (clientMode && route.tab === 'sync') route = { tab: 'overview', id: null };
+    buildIndex();
+    var all = rows.map(stats);
+    $('viewOverview').hidden = route.tab !== 'overview';
+    $('viewPayments').hidden = route.tab !== 'payments';
+    $('viewStudent').hidden = route.tab !== 'student';
+    $('viewSync').hidden = route.tab !== 'sync';
+    $('tabSync').setAttribute('aria-selected', route.tab === 'sync' ? 'true' : 'false');
+    var chip = $('modeChip');
+    chip.hidden = !store;
+    if (store) { chip.textContent = store.mode === 'online' ? 'Online' : 'On this device'; chip.className = 'modechip' + (store.mode === 'online' ? '' : ' off'); }
+    $('tabOverview').setAttribute('aria-selected', route.tab === 'overview' || route.tab === 'student' ? 'true' : 'false');
+    $('tabPayments').setAttribute('aria-selected', route.tab === 'payments' ? 'true' : 'false');
+    $('periodWrap').hidden = route.tab === 'student' || route.tab === 'sync';
+    $('tabSync').hidden = clientMode; $('cvBtn').hidden = clientMode || !store; $('cvBanner').hidden = !clientMode; $('cvExitPin').hidden = !pinHash;
+    if (clientMode) $('cvPanel').hidden = true;
+    $('addBtn').hidden = !canWrite;
+    $('ptToggle').hidden = !canWrite;
+    $('sampleNote').hidden = !(canWrite && (rows.some(function (r) { return r.sample; }) || pays.some(function (p) { return p.sample; })));
+    renderPeriod();
+    if (route.tab === 'overview') { renderTiles(all); renderStreams(all); renderChart(); renderUnis(all); renderLedger(all); }
+    else if (route.tab === 'payments') renderPaymentsTab();
+    else if (route.tab === 'sync') renderSync();
+    else renderStudent();
+  }
+
+  /* ---------- events ---------- */
+  $('period').addEventListener('change', function (e) { st.period = e.target.value; render(); });
+  $('q').addEventListener('input', function (e) { st.q = e.target.value; render(); });
+  $('pq').addEventListener('input', function (e) { st.pq = e.target.value; renderPaymentsTab(); });
+  $('pstream').addEventListener('change', function (e) { st.pstream = e.target.value; renderPaymentsTab(); });
+  $('thead').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-k]'); if (!b) return;
+    var k = b.getAttribute('data-k');
+    if (st.sort === k) st.dir = st.dir === 'asc' ? 'desc' : 'asc'; else { st.sort = k; st.dir = (k === 'name' || k === 'university') ? 'asc' : 'desc'; }
+    render();
+  });
+  document.addEventListener('click', function (e) {
+    var g = e.target.closest('[data-go]');
+    if (g) { go(g.getAttribute('data-go')); return; }
+    var a = e.target.closest('a[data-sid]');
+    if (a) { e.preventDefault(); go('student-' + a.getAttribute('data-sid')); return; }
+    var d = e.target.closest('button[data-delp]');
+    if (d && store) {
+      var id = d.getAttribute('data-delp');
+      if (confirmKey !== 'p' + id) { confirmKey = 'p' + id; render(); return; }
+      confirmKey = null;
+      store.del('payments', id).then(function () { hideErr(); lDel('payments', id); render(); })
+        .catch(function (err) { showErr("Couldn't remove this payment." + why(err)); render(); });
+    }
+  });
+  $('addBtn').addEventListener('click', function () {
+    $('addPanel').hidden = false; $('fDate').value = $('fDate').value || today(); $('fName').focus();
+  });
+  $('cancelBtn').addEventListener('click', function () { $('addPanel').hidden = true; $('addForm').reset(); $('formMsg').textContent = ''; });
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!store) return;
+    var btn = $('saveBtn'); btn.disabled = true; $('formMsg').textContent = '';
+    var rec = {
+      name: $('fName').value.trim(), university: $('fUni').value.trim(), country: $('fCountry').value.trim(), date: $('fDate').value, sample: false,
+      remittance: Math.max(0, num($('fRem').value)), loan: Math.max(0, num($('fLoan').value)), forex: Math.max(0, num($('fForex').value)), uni: Math.max(0, num($('fUniC').value))
+    };
+    store.add('students', rec).then(function (ref) {
+      hideErr(); lAdd('students', ref.id, rec);
+      $('addForm').reset(); $('addPanel').hidden = true; go('student-' + ref.id);
+    }).catch(function (err) {
+      $('formMsg').textContent = "Couldn't save this student." + why(err);
+    }).then(function () { btn.disabled = false; });
+  });
+  $('ptToggle').addEventListener('click', function () { var f = $('ptForm'); f.hidden = !f.hidden; if (!f.hidden) { $('ptDate').value = $('ptDate').value || today(); $('ptAmt').focus(); } });
+  $('ptForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    savePayment($('ptStudent').value, $('ptStream').value, $('ptDate').value, $('ptAmt').value, $('ptNote').value, $('ptSave'), $('ptMsg'), function () { $('ptAmt').value = ''; $('ptNote').value = ''; });
+  });
+  $('rmSamples').addEventListener('click', async function () {
+    if (!store) return;
+    var b = $('rmSamples'); b.disabled = true;
+    var jobs = pays.filter(function (p) { return p.sample; }).map(function (p) { return ['payments', p.id]; })
+      .concat(rows.filter(function (r) { return r.sample; }).map(function (r) { return ['students', r.id]; }));
+    var failed = null;
+    for (var i = 0; i < jobs.length && !failed; i += 8) {
+      var chunk = jobs.slice(i, i + 8);
+      var res = await Promise.all(chunk.map(function (j) {
+        return store.del(j[0], j[1]).then(function () { lDel(j[0], j[1]); return null; }, function (e) { return e || {}; });
+      }));
+      failed = res.filter(Boolean)[0] || null;
+      render();
+    }
+    if (failed) showErr("Couldn't remove all example records." + why(failed)); else hideErr();
+    b.disabled = false;
+    render();
+  });
+
+  /* ---------- sync ---------- */
+  var APP = 'vge-payment-hub', infoKey = 'vge-payment-hub:sync-info', pendingPlan = null;
+  function getInfo() { try { return JSON.parse(localStorage.getItem(infoKey)) || {}; } catch (e) { return {}; } }
+  function setInfo(k) { try { var i = getInfo(); i[k] = new Date().toISOString(); localStorage.setItem(infoKey, JSON.stringify(i)); } catch (e) {} }
+  function when(iso) {
+    if (!iso) return 'Never';
+    var d = new Date(iso);
+    return isNaN(d) ? 'Never' : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function msg(id, text, ok) { var el = $(id); el.className = 'msg' + (ok ? ' ok' : ''); el.textContent = text; }
+  function renderSync() {
+    var isOnline = !!store && store.mode === 'online', info = getInfo();
+    $('syncStat').innerHTML = [
+      ['This copy', isOnline ? 'Online dashboard (shared data)' : 'Offline copy (saved in this browser)'],
+      ['Students', String(rows.length)], ['Payments', String(pays.length)],
+      ['Last data file exported', when(info.exported)], ['Last data file imported', when(info.imported)]
+    ].map(function (x) { return '<div><div class="lbl">' + x[0] + '</div><div class="v">' + esc(x[1]) + '</div></div>'; }).join('');
+    $('offlineGet').hidden = !isOnline;
+    $('offlineHow').hidden = isOnline || !store;
+    $('persistWarn').hidden = !(store && store.mode === 'offline' && store.persistent && !store.persistent());
+    $('syncExport').disabled = !store;
+  }
+  async function snapshotPayload() {
+    var tombs = await store.tombstones();
+    return { app: APP, format: 1, source: store.mode, exportedAt: new Date().toISOString(), students: allRows.map(function (d) { return Object.assign({}, d); }), payments: allPays.map(function (d) { return Object.assign({}, d); }), tombstones: tombs };
+  }
+  function localDownload(name, text) {
+    var url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+    var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  async function saveFile(name, text) {
+    if (store.mode === 'online') {
+      var dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+      if (!dl) throw { code: 'unavailable', message: 'Downloads are not available in this view.' };
+      await dl.save({ filename: name, data: text });
+    } else localDownload(name, text);
+  }
+  async function doExport() {
+    if (!store) return;
+    var b = $('syncExport'); b.disabled = true; msg('syncExportMsg', ''); $('syncText').hidden = true;
+    try {
+      var text = JSON.stringify(await snapshotPayload(), null, 1);
+      var name = 'vge-payment-hub-' + store.mode + '-' + today() + '.json';
+      try { await saveFile(name, text); setInfo('exported'); msg('syncExportMsg', 'Data file ready: ' + name, true); }
+      catch (e) {
+        if (e && e.code === 'declined') msg('syncExportMsg', 'Download cancelled.');
+        else { $('syncText').value = text; $('syncText').hidden = false; msg('syncExportMsg', "Couldn't start the download. Copy the text below into a file that ends in .json."); }
+      }
+    } catch (e) { msg('syncExportMsg', "Couldn't read the data." + why(e)); }
+    b.disabled = false; renderSync();
+  }
+  function parseFile(text) {
+    var f; try { f = JSON.parse(text); } catch (e) { throw new Error('This is not a valid data file.'); }
+    if (!f || f.app !== APP || !Array.isArray(f.students) || !Array.isArray(f.payments)) throw new Error('This file was not exported from VGE Payment Hub.');
+    return f;
+  }
+  var okStudent = function (d) { return d && d.id && typeof d.name === 'string'; };
+  var okPay = function (d) { return d && d.id && d.studentId && streamOf(d.stream) && isFinite(Number(d.amount)); };
+  async function planMerge(f) {
+    var lt = {};
+    (await store.tombstones()).forEach(function (t) { lt[t.coll + '__' + t.id] = num(t.ts); });
+    var plan = { puts: [], dels: [], skipped: 0, sum: { students: { add: 0, upd: 0, del: 0 }, payments: { add: 0, upd: 0, del: 0 } } };
+    [['students', okStudent], ['payments', okPay]].forEach(function (pair) {
+      var c = pair[0], valid = pair[1], local = {}, theirs = {};
+      (c === 'students' ? rows : pays).forEach(function (d) { local[d.id] = d; });
+      (f.tombstones || []).forEach(function (t) { if (t && t.coll === c && t.id) theirs[t.id] = num(t.ts); });
+      (f[c] || []).forEach(function (d) {
+        if (!valid(d)) { plan.skipped++; return; }
+        var up = num(d.updatedAt);
+        if (theirs[d.id] != null && theirs[d.id] >= up) return;
+        if (lt[c + '__' + d.id] != null && lt[c + '__' + d.id] >= up) return;
+        var mine = local[d.id], doc = Object.assign({}, d); delete doc.id;
+        if (!mine) { plan.puts.push({ c: c, id: d.id, doc: doc }); plan.sum[c].add++; }
+        else if (up > num(mine.updatedAt)) { plan.puts.push({ c: c, id: d.id, doc: doc }); plan.sum[c].upd++; }
+      });
+      Object.keys(theirs).forEach(function (id) {
+        var mine = local[id];
+        if (mine && theirs[id] > num(mine.updatedAt)) { plan.dels.push({ c: c, id: id, ts: theirs[id] }); plan.sum[c].del++; }
+      });
+    });
+    return plan;
+  }
+  async function loadText(text) {
+    $('syncPreview').hidden = true; pendingPlan = null; msg('syncInMsg', '');
+    if (!store) return;
+    try {
+      var f = parseFile(text), plan = await planMerge(f), s = plan.sum;
+      var total = s.students.add + s.students.upd + s.students.del + s.payments.add + s.payments.upd + s.payments.del;
+      var part = function (o, noun) {
+        var a = []; if (o.add) a.push(o.add + ' new'); if (o.upd) a.push(o.upd + ' updated'); if (o.del) a.push(o.del + ' removed');
+        return a.length ? '<li><b>' + noun + ':</b> ' + a.join(', ') + '</li>' : '';
+      };
+      var from = f.source === 'offline' ? 'the offline copy' : (f.source === 'online' ? 'the online dashboard' : 'another copy');
+      $('syncPreview').innerHTML = '<p>File from ' + from + ', exported ' + esc(when(f.exportedAt)) + '.</p>' + (total
+        ? '<ul>' + part(s.students, 'Students') + part(s.payments, 'Payments') + '</ul>' + (plan.skipped ? '<p class="cellsub">' + plan.skipped + ' unreadable entries will be skipped.</p>' : '') +
+          '<div class="actions"><button class="btn" type="button" id="syncApply">Apply changes</button><button class="btn ghost" type="button" id="syncCancel">Cancel</button></div>'
+        : '<p>Nothing to change. This copy already has everything in the file.</p>');
+      $('syncPreview').hidden = false; pendingPlan = total ? plan : null;
+    } catch (e) { msg('syncInMsg', e && e.message ? e.message : "Couldn't read this file."); }
+  }
+  async function applyPlan() {
+    var plan = pendingPlan; if (!plan || !store) return;
+    var b = $('syncApply'); if (b) b.disabled = true;
+    msg('syncInMsg', 'Applying changes…');
+    var jobs = plan.puts.map(function (p) {
+      return function () {
+        return store.put(p.c, p.id, p.doc).then(function () {
+          var exists = (p.c === 'students' ? rows : pays).some(function (d) { return d.id === p.id; });
+          if (exists) lPatch(p.c, p.id, p.doc); else lAdd(p.c, p.id, p.doc);
+        });
+      };
+    }).concat(plan.dels.map(function (p) { return function () { return store.del(p.c, p.id, p.ts).then(function () { lDel(p.c, p.id); }); }; }));
+    var failed = null;
+    for (var i = 0; i < jobs.length && !failed; i += 8) {
+      var res = await Promise.all(jobs.slice(i, i + 8).map(function (j) { return j().then(function () { return null; }, function (e) { return e || {}; }); }));
+      failed = res.filter(Boolean)[0] || null;
+      render();
+    }
+    if (failed) { msg('syncInMsg', "Some changes couldn't be saved." + why(failed)); if (b) b.disabled = false; }
+    else { setInfo('imported'); pendingPlan = null; $('syncPreview').hidden = true; msg('syncInMsg', 'Sync complete. This copy now includes everything from the file.', true); }
+    render();
+  }
+  async function downloadOfflineCopy() {
+    var b = $('offlineDl'); b.disabled = true; msg('offlineMsg', '');
+    try {
+      var dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+      if (!dl) throw { code: 'unavailable', message: 'Downloads are not available in this view.' };
+      var res = await fetch('vge-payment-hub-offline.html');
+      if (!res.ok) throw { code: 'not_found', message: 'The offline file could not be loaded.' };
+      var html = await res.text();
+      var tag = '<scr' + 'ipt id="seed" type="application/json">null</scr' + 'ipt>';
+      var at = html.indexOf(tag);
+      if (at < 0) throw { code: 'bad_file', message: 'The offline file is out of date.' };
+      var seed = JSON.stringify(await snapshotPayload()).replace(/</g, '\\u003c');
+      html = html.slice(0, at) + '<scr' + 'ipt id="seed" type="application/json">' + seed + '</scr' + 'ipt>' + html.slice(at + tag.length);
+      await dl.save({ filename: 'vge-payment-hub-offline.html', data: html });
+      setInfo('exported');
+      msg('offlineMsg', 'Offline copy ready. Open the saved file in any browser.', true);
+    } catch (e) { msg('offlineMsg', e && e.code === 'declined' ? 'Download cancelled.' : "Couldn't prepare the offline copy." + why(e)); }
+    b.disabled = false;
+  }
+  $('syncExport').addEventListener('click', doExport);
+  $('offlineDl').addEventListener('click', downloadOfflineCopy);
+  $('syncFile').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0]; if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () { loadText(String(rd.result)); };
+    rd.onerror = function () { msg('syncInMsg', "Couldn't read this file."); };
+    rd.readAsText(file);
+    e.target.value = '';
+  });
+  $('syncPasteGo').addEventListener('click', function () { var t = $('syncPaste').value.trim(); if (t) loadText(t); });
+  $('syncPreview').addEventListener('click', function (e) {
+    if (e.target.id === 'syncApply') applyPlan();
+    if (e.target.id === 'syncCancel') { pendingPlan = null; $('syncPreview').hidden = true; msg('syncInMsg', ''); }
+  });
+
+  /* ---------- client view ---------- */
+  var PKEY = 'vge-payment-hub:privacy';
+  function hashPin(p) { var h = 5381, t = 'vge|' + p; for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return String(h); }
+  function savePrivacy() { try { localStorage.setItem(PKEY, JSON.stringify({ hidden: hid, active: clientMode, pin: pinHash })); } catch (e) {} }
+  function loadPrivacy() {
+    try { var o = JSON.parse(localStorage.getItem(PKEY)); if (o) { hid = o.hidden || {}; clientMode = !!o.active; pinHash = o.pin || ''; } else hid = { uni: true }; }
+    catch (e) { hid = { uni: true }; }
+  }
+  function applyMode() { canWrite = canWriteBase && !clientMode; shellId = null; confirmKey = null; recompute(); }
+  function renderChecks() {
+    $('cvChecks').innerHTML = STREAMS.map(function (s) {
+      return '<label><input type="checkbox" data-hs="' + s.k + '"' + (hid[s.k] ? ' checked' : '') + '><i class="dot" style="background:' + s.c + ';margin:0"></i>' + s.n + '</label>';
+    }).join('');
+  }
+  $('cvBtn').addEventListener('click', function () { renderChecks(); $('cvPin').value = ''; $('cvMsg').textContent = ''; $('cvPanel').hidden = false; $('cvPanel').scrollIntoView({ block: 'nearest' }); });
+  $('cvCancel').addEventListener('click', function () { $('cvPanel').hidden = true; });
+  $('cvStart').addEventListener('click', function () {
+    var pin = $('cvPin').value.trim();
+    if (pin && !/^[0-9]{4,6}$/.test(pin)) { $('cvMsg').textContent = 'Use 4 to 6 digits for the PIN, or leave it empty.'; return; }
+    var h = {}; document.querySelectorAll('#cvChecks input[data-hs]').forEach(function (c) { if (c.checked) h[c.getAttribute('data-hs')] = true; });
+    hid = h; pinHash = pin ? hashPin(pin) : ''; clientMode = true; savePrivacy(); applyMode();
+    $('cvPanel').hidden = true; route = { tab: 'overview', id: null }; try { location.hash = 'overview'; } catch (e) {}
+    render(); window.scrollTo(0, 0);
+  });
+  $('cvExit').addEventListener('click', function () {
+    if (pinHash && hashPin($('cvExitPin').value.trim()) !== pinHash) { $('cvExitMsg').textContent = 'Wrong PIN.'; return; }
+    clientMode = false; pinHash = ''; $('cvExitPin').value = ''; $('cvExitMsg').textContent = ''; savePrivacy(); applyMode(); render();
+  });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { navigator.serviceWorker.register('sw.js').catch(function () {}); }
+
+  var rt;
+  window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (route.tab === 'overview') renderChart(); }, 120); });
+
+  $('ptStream').innerHTML = STREAMS.map(function (s) { return '<option value="' + s.k + '">' + s.n + '</option>'; }).join('');
+  loadPrivacy(); route = parseHash(location.hash);
+  render();
+
+  (async function init() {
+    var user = null, seed = null, dbn = null;
+    try { var seedEl = document.getElementById('seed'); if (seedEl) seed = JSON.parse(seedEl.textContent); } catch (e) { seed = null; }
+    var embedded = !!(window.claude && window.claude.use) || window.self !== window.top;
+    try { if (window.claude && window.claude.use) { dbn = await window.claude.use('db'); user = await window.claude.use('user'); } } catch (e) { dbn = null; }
+    if (dbn) {
+      db = dbn; store = onlineStore(dbn);
+      try { var cw = user ? await user.can('data.write') : null; canWriteBase = cw !== false; } catch (e) { canWriteBase = true; }
+    } else if (!embedded) {
+      store = localStore(seed); canWriteBase = true;
+    } else { loadedS = loadedP = true; $('offlineNote').hidden = false; render(); return; }
+    render();
+    applyMode(); var timer = setTimeout(function () {
+      if (!(loadedS && loadedP)) { loadedS = loadedP = true; $('offlineNote').textContent = "Records can't be reached yet. They'll appear when the connection returns."; $('offlineNote').hidden = false; render(); }
+    }, 10000);
+    var fail = function () { clearTimeout(timer); loadedS = loadedP = true; $('offlineNote').hidden = false; render(); };
+    var ok = function () { if (loadedS && loadedP) { clearTimeout(timer); $('offlineNote').hidden = true; } render(); };
+    store.subscribe('students', function (snap) {
+      base.students = snap.docs.map(function (d) { return Object.assign({}, d.data(), { id: d.id }); });
+      reconcile('students'); recompute(); loadedS = true; ok();
+    }, fail);
+    store.subscribe('payments', function (snap) {
+      base.payments = snap.docs.map(function (d) { return Object.assign({}, d.data(), { id: d.id }); });
+      reconcile('payments'); recompute(); loadedP = true; ok();
+    }, fail);
+  })();
+})();
+</script>
+
+</body></html>
